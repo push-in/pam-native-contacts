@@ -1,2 +1,7 @@
 /tests export-ignore
 /.github export-ignore
+/android/src/test export-ignore
+/android/src/androidTest export-ignore
+/android/build.gradle.kts export-ignore
+/android/settings.gradle.kts export-ignore
+/android/gradle.properties export-ignore

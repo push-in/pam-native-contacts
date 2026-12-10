@@ -8,7 +8,9 @@
   `ContactField` enum (`Name`, `PhoneNumbers`, `EmailAddresses`): the user chooses contacts in the system picker
   and the app gets only the requested fields of those contacts, without any contacts permission. Android 17+
   uses the system picker (`ACTION_PICK_CONTACTS`, one-time access), older Android the contacts app's
-  `ACTION_PICK`, iOS `CNContactPickerViewController`. A cancelled picker answers `[]`.
+  `ACTION_PICK`, iOS `CNContactPickerViewController`. A cancelled picker answers `[]`. On Android the
+  module reads the result only from the picker session or contacts provider, so another app that answers
+  `ACTION_PICK` cannot point it at a provider of the app itself.
 
 ### Changed
 

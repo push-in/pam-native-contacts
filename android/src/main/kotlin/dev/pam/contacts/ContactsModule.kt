@@ -236,7 +236,14 @@ class ContactsModule internal constructor(
         val onResult = { system: Boolean ->
             { resultCode: Int, data: Intent? ->
                 val uri = data?.data
-                if (resultCode == Activity.RESULT_OK && uri != null) readPicked(uri, request, system) else finishPick(emptyList())
+                when {
+                    resultCode != Activity.RESULT_OK || uri == null -> finishPick(emptyList())
+                    // ACTION_PICK is implicit: any installed app can answer it.
+                    // Never query a URI it names with this app's identity.
+                    !pickedUriAllowed(uri.scheme, uri.host, system) ->
+                        failPick("The contact picker returned a result that is not contact data")
+                    else -> readPicked(uri, request, system)
+                }
             }
         }
         try {

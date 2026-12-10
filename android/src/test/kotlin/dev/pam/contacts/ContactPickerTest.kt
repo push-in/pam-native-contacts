@@ -88,4 +88,18 @@ class ContactPickerTest {
     fun noRowsIsAnEmptyList() {
         assertEquals("[]", pickedItems(emptyList(), setOf(PickField.NAME)).toString())
     }
+
+    @Test
+    fun readsOnlyContactsProviderResults() {
+        assertTrue(pickedUriAllowed("content", "com.android.contacts.picker.sessions", system = true))
+        assertTrue(pickedUriAllowed("content", "com.android.contacts", system = false))
+        // Another app answering the implicit intent names a provider of this app.
+        assertFalse(pickedUriAllowed("content", "com.example.app.fileprovider", system = false))
+        assertFalse(pickedUriAllowed("content", "com.example.app.fileprovider", system = true))
+        // Each path accepts only its own provider.
+        assertFalse(pickedUriAllowed("content", "com.android.contacts", system = true))
+        assertFalse(pickedUriAllowed("content", "com.android.contacts.picker.sessions", system = false))
+        assertFalse(pickedUriAllowed("file", "com.android.contacts", system = false))
+        assertFalse(pickedUriAllowed(null, null, system = false))
+    }
 }

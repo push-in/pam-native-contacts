@@ -1,6 +1,7 @@
 package dev.pam.contacts
 
 import android.content.Intent
+import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.Email
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.CommonDataKinds.StructuredName
@@ -52,6 +53,9 @@ internal class PickRequest(val fields: Set<PickField>, val multiple: Boolean) {
         const val ACTION_PICK_CONTACTS = "android.provider.action.PICK_CONTACTS"
         const val EXTRA_REQUESTED_DATA_FIELDS = "android.provider.extra.PICK_CONTACTS_REQUESTED_DATA_FIELDS"
 
+        /** `ContactsPickerSessionContract.AUTHORITY` (API 37). */
+        const val SESSION_AUTHORITY = "com.android.contacts.picker.sessions"
+
         /** Parses the wire's comma-separated field list; unknown or no fields fail. */
         fun parse(fields: String, multiple: Boolean): PickRequest {
             val parsed = fields.split(',').filter(String::isNotEmpty).map { name ->
@@ -63,6 +67,16 @@ internal class PickRequest(val fields: Set<PickField>, val multiple: Boolean) {
         }
     }
 }
+
+/**
+ * Whether a picker result URI may be read: a content URI of the picker session
+ * provider (Android 17+) or of the contacts provider (`ACTION_PICK`). Another
+ * app that answers the intent could otherwise point the module at a provider
+ * only this app can read, such as its own non-exported ones (CWE-441).
+ * `host` drops a `<userId>@` prefix, which the provider still enforces.
+ */
+internal fun pickedUriAllowed(scheme: String?, host: String?, system: Boolean): Boolean =
+    scheme == "content" && host == (if (system) PickRequest.SESSION_AUTHORITY else ContactsContract.AUTHORITY)
 
 /** One row the picker granted: a `ContactsContract.Data` row (session or legacy data URI). */
 internal data class PickedRow(

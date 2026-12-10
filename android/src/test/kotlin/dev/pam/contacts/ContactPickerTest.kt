@@ -71,8 +71,10 @@ class ContactPickerTest {
 
     @Test
     fun aFieldThatWasNotRequestedStaysEmpty() {
+        // A grant may carry more rows than were asked for: a phone row must not leak into the answer.
         val rows = listOf(
             PickedRow("3", StructuredName.CONTENT_ITEM_TYPE, "Ada Lovelace", "Ada", "Lovelace"),
+            PickedRow("3", Phone.CONTENT_ITEM_TYPE, "+55 11 90000-0003"),
             PickedRow("3", Email.CONTENT_ITEM_TYPE, "ada@example.test"),
         )
 

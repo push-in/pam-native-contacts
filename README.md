@@ -6,7 +6,7 @@
 </picture>
 
 **Device contacts and the SMS composer for PAM Native apps.**<br>
-Paged contact reads, the system new-contact form and a prefilled SMS composer, from PHP.
+The system contact picker, paged contact reads, the new-contact form and a prefilled SMS composer, from PHP.
 
 [![Packagist](https://img.shields.io/packagist/v/pushinbr/pam-native-contacts?label=packagist&color=f53003)](https://packagist.org/packages/pushinbr/pam-native-contacts)
 [![Latest release](https://img.shields.io/github/v/release/push-in/pam-native-contacts?label=release&color=e3a008)](https://github.com/push-in/pam-native-contacts/releases/latest)
@@ -35,11 +35,13 @@ Requires `pushinbr/pam-native` 1.46 or newer (plugin hooks `WatchChannel` and `A
 
 ```php
 use Pam\Native\Contacts\Contact;
+use Pam\Native\Contacts\ContactField;
 use Pam\Native\Contacts\Contacts;
 use Pam\Native\Contacts\Sms;
 
-Contacts::all(static function (array $contacts): void {
-    // list<Contact>: displayName, phoneNumbers, emailAddresses
+// No permission: the user chooses, the app gets only what it asked for.
+Contacts::pick([ContactField::Name, ContactField::PhoneNumbers], static function (array $contacts): void {
+    // list<Contact>; [] when the user cancels
 });
 
 Contacts::openNewContactForm(static function (bool $saved): void {
@@ -49,14 +51,28 @@ Contacts::openNewContactForm(static function (bool $saved): void {
 Sms::compose(['+5511999999999'], 'Hi!', static function (): void {});
 ```
 
-`Contacts::all()` reads the address book in pages of 250 and calls back once with every `Contact` (`id`, `displayName`, `givenName`, `familyName`, `phoneNumbers`, `emailAddresses`). `Sms::compose()` opens the platform composer; it never sends a message automatically.
+`Contacts::pick()` opens the system contact picker and returns only the requested fields of the contacts the user chose; the others stay empty. `multiple: true` lets the user choose several. It needs no permission on either platform, which covers most apps: inviting a friend, filling a phone number, sharing with someone.
+
+`Contacts::all()` reads the whole address book in pages of 250 and calls back once with every `Contact` (`id`, `displayName`, `givenName`, `familyName`, `phoneNumbers`, `emailAddresses`). It needs the contacts permission, which on Android the app has to declare itself (see [Permissions](#requirements)). `Sms::compose()` opens the platform composer; it never sends a message automatically.
+
+### Picker by platform
+
+| | Android 17+ | Android 7 to 16 | iOS 15+ |
+| --- | --- | --- | --- |
+| Picker | system `ACTION_PICK_CONTACTS` | `ACTION_PICK` of the contacts app | `CNContactPickerViewController` |
+| `multiple: true` | yes (up to 50) | one contact | yes |
+| `Name` | display, given and family name | display name only | display, given and family name |
+| `PhoneNumbers` + `EmailAddresses` together | yes | fails: request one of them | yes |
+| Values per field | the values the picker returns for the chosen contacts | the one row the user tapped | every value of the contact |
+
+Only contacts with at least one requested field can be chosen (`Name` alone allows every contact). Failures (no activity or presenter, no picker app, a picker already open) go to the `$failure` closure; without it they throw.
 
 <a id="platform-support"></a>
 ## <picture><img src=".github/assets/icons/grid.svg" width="22" height="22" alt=""></picture> Platform support
 
 | Platform | Support | Notes |
 | --- | --- | --- |
-| Android | API 24+ | Modules `contacts` and `sms`; no extra dependencies |
+| Android | API 24+ | Modules `contacts` and `sms`; no extra dependencies; the system picker from Android 17 (API 37) |
 | iOS | 15.0+ | Contacts, ContactsUI, MessageUI |
 | PAM Native | 1.46.0 to < 2.0.0 | From `pam-native.plugin.json`; PHP 8.5+ |
 
@@ -65,10 +81,22 @@ Sms::compose(['+5511999999999'], 'Hi!', static function (): void {});
 
 | Platform | Declared by the plugin |
 | --- | --- |
-| Android | `android.permission.READ_CONTACTS`; package visibility (`<queries>`) for `SENDTO smsto:` |
-| iOS | `NSContactsUsageDescription` ("Find people you know.") |
+| Android | No permission; package visibility (`<queries>`) for `SENDTO smsto:` |
+| iOS | `NSContactsUsageDescription` ("Find people you know."), used only by `Contacts::all()` |
 
-The new-contact form needs no contacts permission (Android `ACTION_INSERT`, iOS `CNContactViewController`).
+`Contacts::pick()` and the new-contact form need no contacts permission (Android `ACTION_PICK_CONTACTS`/`ACTION_PICK` and `ACTION_INSERT`; iOS `CNContactPickerViewController` and `CNContactViewController`).
+
+**`Contacts::all()` on Android:** the app declares the permission in its `pam-native.json` and asks for it with `Permissions::requestKind(PermissionKind::Contacts, ...)`:
+
+```json
+{
+    "android": {
+        "permissions": ["android.permission.READ_CONTACTS"]
+    }
+}
+```
+
+Without the declaration, `Contacts::all()` fails with a message that names it. Google Play limits `READ_CONTACTS`: apps that target Android 17 (API 37) or later may request it only when the Android contact picker is not sufficient, and the Play Console already asks every app that requests it for a declaration. Keep to `Contacts::pick()` unless the app needs the whole address book (a contact manager, a backup or sync app).
 
 The plugin manifest makes the SMS composer visible on Android 11+, so `Sms` works without the app declaring `smsto` in `android.queries` (PAM Native 1.54 removed it from the host manifest).
 
@@ -86,6 +114,16 @@ The 1.46 core keeps the old class names (`Pam\Native\System\...` and the top-lev
 php tests/run.php            # after composer install
 PAM_NATIVE_SRC=../pam-native/packages/native/src php tests/run.php
 ```
+
+The Android harness in `android/` compiles and lints the module and runs its JVM and instrumented tests against a PAM Native checkout (`-PpamNativeAndroid=<pam-native>/android`). `ContactPickerInstrumentedTest` opens the real system picker in an app without `READ_CONTACTS` and taps the contacts with UI Automator. On macOS, `tests/ios-picker` checks the iOS picker's request and answer shaping against the real Contacts framework:
+
+```bash
+swiftc ios/Sources/ContactPickRequest.swift tests/ios-picker/main.swift -o /tmp/ios-picker && /tmp/ios-picker
+```
+
+### Evaluated packages
+
+- `androidx.test.uiautomator:uiautomator` 2.4.1 (Google, Apache-2.0, stable; test-only): drives the system contact picker, which runs in another app. Not shipped to applications.
 
 <a id="docs"></a>
 ## <picture><img src=".github/assets/icons/book.svg" width="22" height="22" alt=""></picture> Docs

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pam\Native\Contacts;
 
 use Closure;
+use InvalidArgumentException;
 use JsonException;
 use Pam\Native\Internal\Wire;
 use Pam\Native\ModuleResultStatus;
@@ -23,7 +24,14 @@ final class Contacts
     {
     }
 
-    /** @param Closure(list<Contact>): void $callback */
+    /**
+     * Reads the whole address book. Needs the contacts permission; on Android
+     * the app declares `android.permission.READ_CONTACTS` in `android.permissions`
+     * of its pam-native.json (the plugin does not). For contacts the user
+     * chooses, `pick()` needs no permission.
+     *
+     * @param Closure(list<Contact>): void $callback
+     */
     public static function all(Closure $callback): int
     {
         $contacts = [];
@@ -86,6 +94,60 @@ final class Contacts
                     throw new RuntimeException($result->payload);
                 }
                 $done((bool) (Wire::decodeMap($result->payload)['created'] ?? false));
+            },
+        );
+    }
+
+    /**
+     * Lets the user choose contacts in the system contact picker and returns
+     * only the requested fields of the chosen contacts. Needs no contacts
+     * permission: Android 17+ `ACTION_PICK_CONTACTS` (one-time access to the
+     * chosen data), `ACTION_PICK` on older Android, `CNContactPickerViewController`
+     * on iOS.
+     *
+     * The picker shows only contacts that have at least one requested field.
+     * `$done` receives the chosen contacts, or an empty list when the user
+     * cancels. Below Android 17 the system picker returns one contact and one
+     * value: `$multiple` has no effect there, `Name` alone gives `displayName`,
+     * and asking for both `PhoneNumbers` and `EmailAddresses` fails.
+     * Failures (no activity or presenter, no picker, a picker already open)
+     * go to `$failure`; without it they throw.
+     *
+     * @param list<ContactField> $fields
+     * @param Closure(list<Contact>): void $done
+     * @param null|Closure(string): void $failure
+     */
+    public static function pick(
+        array $fields,
+        Closure $done,
+        bool $multiple = false,
+        ?Closure $failure = null,
+    ): int {
+        $names = [];
+        foreach ($fields as $field) {
+            if (!$field instanceof ContactField) {
+                throw new InvalidArgumentException('Contacts::pick() fields must be ContactField cases.');
+            }
+            $names[$field->value] = $field->value;
+        }
+        if ($names === []) {
+            throw new InvalidArgumentException('Contacts::pick() needs at least one ContactField.');
+        }
+
+        return NativeModules::call(
+            'contacts',
+            'pick',
+            ['fields' => implode(',', $names), 'multiple' => $multiple],
+            static function ($result) use ($done, $failure): void {
+                if ($result->status === ModuleResultStatus::Failure) {
+                    if ($failure !== null) {
+                        $failure($result->payload);
+
+                        return;
+                    }
+                    throw new RuntimeException($result->payload);
+                }
+                $done(self::decodeItems((string) (Wire::decodeMap($result->payload)['items'] ?? '[]')));
             },
         );
     }

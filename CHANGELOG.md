@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.2.0 - Unreleased
+
+### Added
+
+- `Contacts::pick(array $fields, Closure $done, bool $multiple = false, ?Closure $failure = null)` with the
+  `ContactField` enum (`Name`, `PhoneNumbers`, `EmailAddresses`): the user chooses contacts in the system picker
+  and the app gets only the requested fields of those contacts, without any contacts permission. Android 17+
+  uses the system picker (`ACTION_PICK_CONTACTS`, one-time access), older Android the contacts app's
+  `ACTION_PICK`, iOS `CNContactPickerViewController`. A cancelled picker answers `[]`. On Android the
+  module reads the result only from the picker session or contacts provider, so another app that answers
+  `ACTION_PICK` cannot point it at a provider of the app itself.
+
+### Changed
+
+- Android: the plugin no longer declares `READ_CONTACTS`. Google Play lets apps that target Android 17 or later
+  request it only when the Android contact picker is not sufficient (from 2027-01-27), and the Play Console
+  already asks every app that requests it for a declaration; the plugin declared it for every app that
+  installed it.
+- Android: `Contacts::all()` in an app that does not declare `READ_CONTACTS` fails with a message naming the
+  `pam-native.json` line to add, instead of "Contacts permission is not granted".
+- The Android harness runs JVM tests and a UI Automator test of the real picker; the Gradle harness and tests
+  are no longer part of the Composer dist.
+
+### Upgrading
+
+1. The plugin no longer declares `READ_CONTACTS` on Android.
+2. An app that reads the whole address book with `Contacts::all()` adds `android.permission.READ_CONTACTS` to
+   `android.permissions` in its `pam-native.json`; on Google Play that needs the declaration.
+3. Every other app can switch to `Contacts::pick()`, which needs no permission. iOS is unchanged.
+
 ## 0.1.2 - 2026-11-19
 
 - Fixed: Android 11+: the plugin manifest declares the SENDTO smsto: query, so Sms::isAvailable()/compose() keep working with PAM Native 1.54 (the host manifest no longer queries smsto).

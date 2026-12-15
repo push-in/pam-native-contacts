@@ -141,6 +141,12 @@ jobs:
           api-level: ${{ matrix.api-level }}
           arch: x86_64
           target: google_apis
+          # The API 37.0 image never finished booting with the default 2 cores
+          # and AVD RAM (3 of 3 runs hit the boot timeout, pam-team#336).
+          cores: 4
+          ram-size: 4096M
+          disk-size: 6G
+          emulator-boot-timeout: 900
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
           script: .pam-native-core/android/gradlew -p android --no-daemon --console=plain -PpamNativeAndroid="$GITHUB_WORKSPACE/.pam-native-core/android" connectedDebugAndroidTest

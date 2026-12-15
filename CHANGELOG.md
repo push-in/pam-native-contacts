@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.3.0 - Unreleased
+
+### Changed
+
+- The SMS composer is the `sms` option, off by default (push-in/pam-team#737). App Review rejected a PAM app under
+  guideline 2.5.19 (hidden features: messaging) for code it did not offer, and this plugin compiled the MessageUI
+  composer and linked MessageUI into every app that only used contacts. Without the option, iOS compiles no
+  MessageUI code (`#if PAM_OPTION_SMS`) and links no MessageUI; Android merges neither the `SENDTO smsto:` query
+  nor the option's `<meta-data>`. `Sms::isAvailable()` then answers `false` and `Sms::compose()` fails with a
+  message naming the `pam-native.json` line.
+- Requires PAM Native 1.58.0 or later, which compiles plugin options into the plugin's Swift target.
+
+### Upgrading
+
+An app that calls `Sms::compose()` adds the option to its `pam-native.json`:
+
+```json
+{
+    "plugins": {
+        "contacts": {
+            "sms": true
+        }
+    }
+}
+```
+
+Every other app needs no change and stops shipping the SMS composer.
+
 ## 0.2.0 - Unreleased
 
 ### Added

@@ -20,7 +20,8 @@ android {
 
     sourceSets {
         getByName("main") {
-            manifest.srcFile("src/main/AndroidManifest.xml")
+            // Like pam-native plugin:harness, the harness turns every option on.
+            manifest.srcFile("src/sms/AndroidManifest.xml")
             kotlin.directories.add("src/main/kotlin")
         }
         getByName("androidTest") {

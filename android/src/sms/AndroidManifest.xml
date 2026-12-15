@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Merged only into apps with "plugins": {"contacts": {"sms": true}}. Sms.isAvailable()/compose()
+     resolve the smsto: composer, which Android 11+ package visibility hides unless the app queries
+     it. An app that only reads contacts declares no messaging intent (App Store guideline 2.5.19
+     reviewers and Play's SMS policy read the merged manifest; push-in/pam-team#737). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="smsto" />
+        </intent>
+    </queries>
+    <application>
+        <meta-data android:name="dev.pam.contacts.sms" android:value="true" />
+    </application>
+</manifest>

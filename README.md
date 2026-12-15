@@ -28,7 +28,7 @@ pam composer require pushinbr/pam-native-contacts
 pam doctor --fix
 ```
 
-Requires `pushinbr/pam-native` 1.46 or newer (plugin hooks `WatchChannel` and `ActivityResultHost`). The plugin is discovered from Composer; no manual registration is needed. New to PAM? Create a project with `pam init my-app --template native` (see the [PAM Native overview](https://pamphp.com/native/overview/)).
+Requires `pushinbr/pam-native` 1.58 or newer (plugin options compiled into the Swift target). The plugin is discovered from Composer; no manual registration is needed. New to PAM? Create a project with `pam init my-app --template native` (see the [PAM Native overview](https://pamphp.com/native/overview/)).
 
 <a id="quick-example"></a>
 ## <picture><img src=".github/assets/icons/code.svg" width="22" height="22" alt=""></picture> Quick example
@@ -48,12 +48,29 @@ Contacts::openNewContactForm(static function (bool $saved): void {
     // true when the user saved a contact
 });
 
+// Only with "plugins": {"contacts": {"sms": true}} in pam-native.json (see below).
 Sms::compose(['+5511999999999'], 'Hi!', static function (): void {});
 ```
 
 `Contacts::pick()` opens the system contact picker and returns only the requested fields of the contacts the user chose; the others stay empty. `multiple: true` lets the user choose several. It needs no permission on either platform, which covers most apps: inviting a friend, filling a phone number, sharing with someone.
 
-`Contacts::all()` reads the whole address book in pages of 250 and calls back once with every `Contact` (`id`, `displayName`, `givenName`, `familyName`, `phoneNumbers`, `emailAddresses`). It needs the contacts permission, which on Android the app has to declare itself (see [Permissions](#requirements)). `Sms::compose()` opens the platform composer; it never sends a message automatically.
+`Contacts::all()` reads the whole address book in pages of 250 and calls back once with every `Contact` (`id`, `displayName`, `givenName`, `familyName`, `phoneNumbers`, `emailAddresses`). It needs the contacts permission, which on Android the app has to declare itself (see [Permissions](#requirements)).
+
+### SMS composer (option)
+
+`Sms::compose()` opens the platform composer with the recipients and text filled in; it never sends a message automatically. It is off unless the app turns it on in `pam-native.json`:
+
+```json
+{
+    "plugins": {
+        "contacts": {
+            "sms": true
+        }
+    }
+}
+```
+
+App Review rejects apps that ship messaging they do not offer (guideline 2.5.19, hidden features), even when nothing calls it. So an app without the option compiles no MessageUI code and does not link MessageUI on iOS, and its Android manifest gets neither the `SENDTO smsto:` query nor the option's `<meta-data>`. There `Sms::isAvailable()` answers `false` and `Sms::compose()` fails with a message that names the `pam-native.json` line. Turn the option on only if the app offers sending an SMS.
 
 ### Picker by platform
 
@@ -73,15 +90,15 @@ Only contacts with at least one requested field can be chosen (`Name` alone allo
 | Platform | Support | Notes |
 | --- | --- | --- |
 | Android | API 24+ | Modules `contacts` and `sms`; no extra dependencies; the system picker from Android 17 (API 37) |
-| iOS | 15.0+ | Contacts, ContactsUI, MessageUI |
-| PAM Native | 1.46.0 to < 2.0.0 | From `pam-native.plugin.json`; PHP 8.5+ |
+| iOS | 15.0+ | Contacts, ContactsUI; MessageUI only with the `sms` option |
+| PAM Native | 1.58.0 to < 2.0.0 | From `pam-native.plugin.json`; PHP 8.5+ |
 
 <a id="requirements"></a>
 ## <picture><img src=".github/assets/icons/shield.svg" width="22" height="22" alt=""></picture> Permissions and requirements
 
 | Platform | Declared by the plugin |
 | --- | --- |
-| Android | No permission; package visibility (`<queries>`) for `SENDTO smsto:` |
+| Android | No permission; with the `sms` option, package visibility (`<queries>`) for `SENDTO smsto:` |
 | iOS | `NSContactsUsageDescription` ("Find people you know."), used only by `Contacts::all()` |
 
 `Contacts::pick()` and the new-contact form need no contacts permission (Android `ACTION_PICK_CONTACTS`/`ACTION_PICK` and `ACTION_INSERT`; iOS `CNContactPickerViewController` and `CNContactViewController`).
@@ -98,7 +115,7 @@ Only contacts with at least one requested field can be chosen (`Name` alone allo
 
 Without the declaration, `Contacts::all()` fails with a message that names it. Google Play limits `READ_CONTACTS`: apps that target Android 17 (API 37) or later may request it only when the Android contact picker is not sufficient, and the Play Console already asks every app that requests it for a declaration. Keep to `Contacts::pick()` unless the app needs the whole address book (a contact manager, a backup or sync app).
 
-The plugin manifest makes the SMS composer visible on Android 11+, so `Sms` works without the app declaring `smsto` in `android.queries` (PAM Native 1.54 removed it from the host manifest).
+With the `sms` option, the plugin makes the SMS composer visible on Android 11+, so `Sms` works without the app declaring `smsto` in `android.queries` (PAM Native 1.54 removed it from the host manifest).
 
 <a id="migrating"></a>
 ## <picture><img src=".github/assets/icons/layers.svg" width="22" height="22" alt=""></picture> Migrating from the core

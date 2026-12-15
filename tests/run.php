@@ -204,4 +204,6 @@ foreach ([[], ['name'], [ContactField::Name, 'phoneNumbers']] as $invalid) {
     $assert($rejected && TestDiagnostics::$moduleCall === $before, 'Contacts::pick must reject invalid fields before calling native code.');
 }
 
+require __DIR__.'/sms-option.php';
+
 echo "pam-native-contacts: {$tests} assertions passed\n";

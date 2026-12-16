@@ -41,7 +41,12 @@ jobs:
     # against the pushinbr/pam-native release that `composer update` resolves,
     # as in pam-native-webrtc and pam-native-camera.
     name: Android compile, lint and contact picker (API ${{ matrix.api-level }})
-    runs-on: ubuntu-24.04
+    # On ubuntu-24.04 the API 37.0 image restarts system_server every ~15 s:
+    # its gralloc mapper aborts SurfaceFlinger in region sampling
+    # ('!rcEnc->featureInfo()->hasReadColorBufferDma', run 49804990525,
+    # pam-team#737). The same image and emulator are reported stable on
+    # ubuntu-26.04 with software rendering.
+    runs-on: ${{ matrix.api-level == '37.0' && 'ubuntu-26.04' || 'ubuntu-24.04' }}
     timeout-minutes: 45
     strategy:
       fail-fast: false

@@ -25,6 +25,13 @@ server=""
 since=""
 restarts=0
 
+# An AVD created by an avdmanager that cannot parse the image version gets
+# target=android-0, which is reported to misconfigure the emulator's
+# graphics on API 37 images: print what the AVD says before waiting.
+avd_dir=${ANDROID_AVD_HOME:-$HOME/.android/avd}
+echo "--- runner $(. /etc/os-release && echo "$PRETTY_NAME"); avdmanager $(command -v avdmanager)"
+grep -hE '^(target|image\.sysdir\.1|hw\.gpu\.mode)=' "$avd_dir"/*.ini "$avd_dir"/*.avd/config.ini 2>/dev/null | sed 's/^/--- avd /'
+
 # The shell may lack READ_CONTACTS on some images: a permission error still
 # proves the provider is published, so only "no such provider" counts.
 contacts_provider_ready() {

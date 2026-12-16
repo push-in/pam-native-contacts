@@ -59,8 +59,9 @@ class ContactPickerInstrumentedTest {
 
     @After
     fun tearDown() {
-        module.close()
-        activity.finish()
+        // A failing setUp leaves these unset; guarding them keeps its exception as the reported cause.
+        if (::module.isInitialized) module.close()
+        if (::activity.isInitialized) activity.finish()
         asShell {
             listOf(ada, grace, linus).mapNotNull(TestContact::rawContactId).forEach { id ->
                 instrumentation.targetContext.contentResolver.delete(

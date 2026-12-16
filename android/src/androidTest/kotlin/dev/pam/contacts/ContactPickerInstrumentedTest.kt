@@ -25,6 +25,7 @@ import org.json.JSONArray
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
@@ -49,6 +50,19 @@ class ContactPickerInstrumentedTest {
 
     @Before
     fun setUp() {
+        // On the API 37.0 image the shell resolves the provider while the app gets "Unknown authority"
+        // (pam-team#737); this tells package visibility apart from a provider that is not published.
+        @Suppress("DEPRECATION") // the flags overload needs API 33; minSdk is 24
+        val provider = instrumentation.targetContext.packageManager.resolveContentProvider(ContactsContract.AUTHORITY, 0)
+        if (provider == null) {
+            fail(
+                "${ContactsContract.AUTHORITY} does not resolve for the app; shell: " +
+                    shell("cmd package resolve-content-provider ${ContactsContract.AUTHORITY}") +
+                    "visibility: " + shell("dumpsys package queries").lineSequence()
+                        .filter { "contacts" in it || "queryable" in it.lowercase() }.take(20).joinToString(" | ") +
+                    "\nlog:\n" + shell("logcat -d -b system,crash -t 80"),
+            )
+        }
         listOf(ada, grace, linus).forEach(::insert)
         activity = instrumentation.startActivitySync(
             Intent(instrumentation.targetContext, ContactsTestActivity::class.java)
@@ -267,6 +281,11 @@ class ContactPickerInstrumentedTest {
             }
         }
     }
+
+    private fun shell(command: String): String =
+        instrumentation.uiAutomation.executeShellCommand(command).use { descriptor ->
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).bufferedReader().readText()
+        }
 
     /** Writes test contacts as the shell, so the app itself never holds a contacts permission. */
     private fun <T> asShell(block: () -> T): T {

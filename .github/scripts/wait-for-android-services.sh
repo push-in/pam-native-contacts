@@ -35,6 +35,9 @@ while [ "$SECONDS" -lt "$deadline" ]; do
     missing="contacts provider"
   else
     echo "package and activity services, unlocked user, shared storage and contacts provider ready (+${SECONDS}s in this step)"
+    # Who may see the provider: the shell resolves it, apps go through package visibility (#737).
+    adb shell cmd package resolve-content-provider com.android.contacts 2>&1 | head -5
+    adb shell dumpsys package queries 2>&1 | grep -iE 'queryable|providers\.contacts' | head -20
     exit 0
   fi
   sleep 2

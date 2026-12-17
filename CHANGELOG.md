@@ -10,7 +10,9 @@
   uses the system picker (`ACTION_PICK_CONTACTS`, one-time access), older Android the contacts app's
   `ACTION_PICK`, iOS `CNContactPickerViewController`. A cancelled picker answers `[]`. On Android the
   module reads the result only from the picker session or contacts provider, so another app that answers
-  `ACTION_PICK` cannot point it at a provider of the app itself.
+  `ACTION_PICK` cannot point it at a provider of the app itself. An Android 17+ build where no system app
+  answers `ACTION_PICK_CONTACTS` gets `ACTION_PICK` too, instead of the chooser's "No apps can perform this
+  action" dead end.
 
 ### Changed
 

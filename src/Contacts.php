@@ -107,7 +107,8 @@ final class Contacts
      *
      * The picker shows only contacts that have at least one requested field.
      * `$done` receives the chosen contacts, or an empty list when the user
-     * cancels. Below Android 17 the system picker returns one contact and one
+     * cancels. Below Android 17, and on an Android 17+ build without a system
+     * app for `ACTION_PICK_CONTACTS`, the picker returns one contact and one
      * value: `$multiple` has no effect there, `Name` alone gives `displayName`,
      * and asking for both `PhoneNumbers` and `EmailAddresses` fails.
      * Failures (no activity or presenter, no picker, a picker already open)

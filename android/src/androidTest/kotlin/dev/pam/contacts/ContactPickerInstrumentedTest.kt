@@ -33,8 +33,8 @@ import org.junit.runner.RunWith
 
 /**
  * Contacts::pick() end to end on an emulator, in an app without READ_CONTACTS:
- * the module opens the real system picker (ACTION_PICK_CONTACTS on Android 17+,
- * ACTION_PICK below), the test taps the contacts like a user, and only the
+ * the module opens the real system picker (ACTION_PICK_CONTACTS on Android 17+
+ * when a system app answers it, ACTION_PICK otherwise), the test taps the contacts like a user, and only the
  * requested fields of the chosen contacts come back.
  */
 @RunWith(AndroidJUnit4::class)
@@ -47,6 +47,10 @@ class ContactPickerInstrumentedTest {
     private val linus = TestContact("Linus Picker$token", phone = null, email = "linus$token@example.test")
     private lateinit var activity: ContactsTestActivity
     private lateinit var module: ContactsModule
+    private val systemPicker: Boolean by lazy {
+        Build.VERSION.SDK_INT >= PickRequest.SYSTEM_PICKER_SDK &&
+            systemPickerHandlers(instrumentation.targetContext.packageManager).isNotEmpty()
+    }
 
     @Before
     fun setUp() {
@@ -76,6 +80,8 @@ class ContactPickerInstrumentedTest {
         // A failing setUp leaves these unset; guarding them keeps its exception as the reported cause.
         if (::module.isInitialized) module.close()
         if (::activity.isInitialized) activity.finish()
+        // A picker or chooser a failed test left open would keep the next setUp from starting its activity.
+        device.pressHome()
         asShell {
             listOf(ada, grace, linus).mapNotNull(TestContact::rawContactId).forEach { id ->
                 instrumentation.targetContext.contentResolver.delete(
@@ -117,7 +123,7 @@ class ContactPickerInstrumentedTest {
         assertEquals(ada.name, contact.getString("displayName"))
         assertEquals(listOf(ada.phone), contact.getJSONArray("phoneNumbers").strings())
         assertEquals("an email address was not requested", 0, contact.getJSONArray("emailAddresses").length())
-        if (Build.VERSION.SDK_INT >= PickRequest.SYSTEM_PICKER_SDK) {
+        if (systemPicker) {
             assertEquals("Ada", contact.getString("givenName"))
             assertEquals("Picker$token", contact.getString("familyName"))
         }
@@ -136,10 +142,7 @@ class ContactPickerInstrumentedTest {
 
     @Test
     fun severalContactsWithOnlyTheirEmailAddresses() {
-        assumeTrue(
-            "ACTION_PICK below Android 17 returns one contact",
-            Build.VERSION.SDK_INT >= PickRequest.SYSTEM_PICKER_SDK,
-        )
+        assumeTrue("ACTION_PICK (below Android 17 or without its system picker) returns one contact", systemPicker)
         val pending = pick("emailAddresses", multiple = true)
         tap(ada.name)
         tap(linus.name)
@@ -178,8 +181,7 @@ class ContactPickerInstrumentedTest {
         assertEquals(0, first.items().length())
     }
 
-    private fun expectedAction(): String =
-        if (Build.VERSION.SDK_INT >= PickRequest.SYSTEM_PICKER_SDK) ACTION_PICK_CONTACTS else Intent.ACTION_PICK
+    private fun expectedAction(): String = if (systemPicker) ACTION_PICK_CONTACTS else Intent.ACTION_PICK
 
     private fun lastAction(): String? {
         var action: String? = null
@@ -308,7 +310,13 @@ class ContactPickerInstrumentedTest {
                 android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).bufferedReader().readText()
             }
         }.getOrDefault("")
-        return "foreground ${device.currentPackageName}; launched ${lastAction()}\n" +
+        val handlers = if (Build.VERSION.SDK_INT >= PickRequest.SYSTEM_PICKER_SDK) {
+            "system picker apps ${systemPickerHandlers(instrumentation.targetContext.packageManager)}; shell: " +
+                shell("cmd package query-activities --brief -a $ACTION_PICK_CONTACTS").trim()
+        } else {
+            "API ${Build.VERSION.SDK_INT}"
+        }
+        return "foreground ${device.currentPackageName}; launched ${lastAction()}; $handlers\n" +
             "screen:\n$texts\nlogcat:\n$logcat"
     }
 

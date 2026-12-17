@@ -207,7 +207,7 @@ class ContactsModule internal constructor(
      * Opens the system contact picker through the activity result plumbing and
      * reads only the rows it grants (one-time access, no READ_CONTACTS).
      * Android 17+ uses ACTION_PICK_CONTACTS and falls back to ACTION_PICK when
-     * no app handles it. A cancelled picker answers an empty list.
+     * no system app handles it. A cancelled picker answers an empty list.
      */
     private fun pick(payload: ByteArray, completion: ModuleCompletion) {
         val request = runCatching {
@@ -248,11 +248,14 @@ class ContactsModule internal constructor(
         }
         try {
             if (Build.VERSION.SDK_INT >= PickRequest.SYSTEM_PICKER_SDK) {
-                try {
-                    activity.launchForResult(request.systemIntent(), onResult(true))
-                    return
-                } catch (_: ActivityNotFoundException) {
-                    // No system picker on this build: the legacy picker below.
+                val handlers = systemPickerHandlers(context.packageManager)
+                if (handlers.isNotEmpty()) {
+                    try {
+                        activity.launchForResult(request.systemIntent(handlers.singleOrNull()), onResult(true))
+                        return
+                    } catch (_: ActivityNotFoundException) {
+                        // The picker went away since the query: the legacy picker below.
+                    }
                 }
             }
             activity.launchForResult(request.legacyIntent(), onResult(false))

@@ -189,6 +189,12 @@ class ContactPickerInstrumentedTest {
         return action
     }
 
+    private fun lastIntent(): String? {
+        var intent: String? = null
+        instrumentation.runOnMainSync { intent = activity.launched.lastOrNull()?.let { "$it ${it.extras?.keySet()}" } }
+        return intent
+    }
+
     private fun pick(fields: String, multiple: Boolean): Pending =
         Pending().also { pending ->
             module.invoke(
@@ -312,11 +318,24 @@ class ContactPickerInstrumentedTest {
         }.getOrDefault("")
         val handlers = if (Build.VERSION.SDK_INT >= PickRequest.SYSTEM_PICKER_SDK) {
             "system picker apps ${systemPickerHandlers(instrumentation.targetContext.packageManager)}; shell: " +
-                shell("cmd package query-activities --brief -a $ACTION_PICK_CONTACTS").trim()
+                shell("cmd package query-activities --brief -a $ACTION_PICK_CONTACTS").trim() +
+                // pam-team#737: the API 37.0 image resolves the action to com.android.contactspicker yet shows the
+                // chooser's "No apps can perform this action"; these tell a picker that hands off to an
+                // unanswered intent apart from a launch the platform redirects, and show the feature flags.
+                "\nflags:\n" + shell("aflags list").lineSequence()
+                    .filter { "contacts_picker" in it || "contactspicker" in it }.take(20).joinToString("\n") +
+                "\ntasks:\n" + shell("dumpsys activity activities").lineSequence()
+                    .filter { "Hist " in it || "intent={" in it || "resultTo=" in it }.take(30).joinToString("\n") +
+                "\npicker package:\n" + shell("dumpsys package com.android.contactspicker").lineSequence()
+                    .filter { "enabled" in it || "permission" in it.lowercase() || "ContactsPicker" in it || "flags=" in it }
+                    .take(30).joinToString("\n") +
+                "\nstarts:\n" + shell("logcat -d -b main,system -t 400").lineSequence()
+                    .filter { "START u" in it || "ActivityTaskManager" in it || "contactspicker" in it || "Resolver" in it || "Chooser" in it }
+                    .toList().takeLast(40).joinToString("\n")
         } else {
             "API ${Build.VERSION.SDK_INT}"
         }
-        return "foreground ${device.currentPackageName}; launched ${lastAction()}; $handlers\n" +
+        return "foreground ${device.currentPackageName}; launched ${lastIntent()}; $handlers\n" +
             "screen:\n$texts\nlogcat:\n$logcat"
     }
 

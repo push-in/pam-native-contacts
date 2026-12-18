@@ -117,6 +117,11 @@ class ContactPickerInstrumentedTest {
         val items = pending.items()
 
         assertEquals(expectedAction(), lastAction())
+        if (systemPicker) {
+            // This APK targets 36, like PAM Native apps: without the extra the system
+            // picker hands the intent on to an empty chooser.
+            assertTrue(lastLaunched()!!.getBooleanExtra(PickRequest.EXTRA_USE_SYSTEM_CONTACTS_PICKER, false))
+        }
         assertEquals(1, items.length())
         val contact = items.getJSONObject(0)
         assertEquals(ada.contactId.toString(), contact.getString("id"))
@@ -183,10 +188,12 @@ class ContactPickerInstrumentedTest {
 
     private fun expectedAction(): String = if (systemPicker) ACTION_PICK_CONTACTS else Intent.ACTION_PICK
 
-    private fun lastAction(): String? {
-        var action: String? = null
-        instrumentation.runOnMainSync { action = activity.launched.lastOrNull()?.action }
-        return action
+    private fun lastAction(): String? = lastLaunched()?.action
+
+    private fun lastLaunched(): Intent? {
+        var intent: Intent? = null
+        instrumentation.runOnMainSync { intent = activity.launched.lastOrNull() }
+        return intent
     }
 
     private fun lastIntent(): String? {

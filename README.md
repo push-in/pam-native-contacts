@@ -65,7 +65,7 @@ Sms::compose(['+5511999999999'], 'Hi!', static function (): void {});
 | `PhoneNumbers` + `EmailAddresses` together | yes | fails: request one of them | yes |
 | Values per field | the values the picker returns for the chosen contacts | the one row the user tapped | every value of the contact |
 
-An Android 17+ build without a system app for `ACTION_PICK_CONTACTS` (the API 37.0 emulator image, for one) gets the `ACTION_PICK` column. Only contacts with at least one requested field can be chosen (`Name` alone allows every contact). Failures (no activity or presenter, no picker app, a picker already open) go to the `$failure` closure; without it they throw.
+The Android 17 system picker serves apps that target SDK 36, the PAM Native default, because the module sets `EXTRA_USE_SYSTEM_CONTACTS_PICKER`; an Android 17+ build without a system app for `ACTION_PICK_CONTACTS` gets the `ACTION_PICK` column. Only contacts with at least one requested field can be chosen (`Name` alone allows every contact). Failures (no activity or presenter, no picker app, a picker already open) go to the `$failure` closure; without it they throw.
 
 <a id="platform-support"></a>
 ## <picture><img src=".github/assets/icons/grid.svg" width="22" height="22" alt=""></picture> Platform support

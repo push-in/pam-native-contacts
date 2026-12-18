@@ -43,9 +43,16 @@ internal class PickRequest(val fields: Set<PickField>, val multiple: Boolean) {
     /**
      * Android 17+ system contact picker (`ContactsPickerSessionContract`),
      * addressed to [handler] when one system app answers the action.
+     *
+     * The system picker serves a caller only when it targets SDK 37 or sets
+     * [EXTRA_USE_SYSTEM_CONTACTS_PICKER]. Otherwise it hands the intent on,
+     * through a chooser that leaves itself out, and nothing else answers
+     * ACTION_PICK_CONTACTS ("No apps can perform this action"). PAM Native
+     * apps target SDK 36, so the extra is always set.
      */
     fun systemIntent(handler: String?): Intent = Intent(ACTION_PICK_CONTACTS).apply {
         handler?.let(::setPackage)
+        putExtra(EXTRA_USE_SYSTEM_CONTACTS_PICKER, true)
         putStringArrayListExtra(EXTRA_REQUESTED_DATA_FIELDS, ArrayList(fields.map(PickField::mimeType)))
         if (multiple) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
     }
@@ -58,6 +65,8 @@ internal class PickRequest(val fields: Set<PickField>, val multiple: Boolean) {
         const val SYSTEM_PICKER_SDK = 37
         const val ACTION_PICK_CONTACTS = "android.provider.action.PICK_CONTACTS"
         const val EXTRA_REQUESTED_DATA_FIELDS = "android.provider.extra.PICK_CONTACTS_REQUESTED_DATA_FIELDS"
+        // Intent.EXTRA_USE_SYSTEM_CONTACTS_PICKER (API 37).
+        const val EXTRA_USE_SYSTEM_CONTACTS_PICKER = "android.intent.extra.USE_SYSTEM_CONTACTS_PICKER"
 
         /** `ContactsPickerSessionContract.AUTHORITY` (API 37). */
         const val SESSION_AUTHORITY = "com.android.contacts.picker.sessions"

@@ -1,9 +1,18 @@
 import Foundation
 import PamNative
+#if PAM_OPTION_SMS
 import MessageUI
 import UIKit
+#endif
 
-public final class SmsModule: NSObject, NativeModule, MFMessageComposeViewControllerDelegate {
+/// The SMS composer. Only apps with `"plugins": {"contacts": {"sms": true}}` in
+/// pam-native.json compile it (`PAM_OPTION_SMS`, PAM Native 1.58.0 or later):
+/// every other app ships no MessageUI code, which App Review reads as a hidden
+/// messaging feature (guideline 2.5.19). Without the option the module answers
+/// unavailable and refuses to compose, like the Android module.
+public final class SmsModule: NSObject, NativeModule {
+    static let optionOff = #"The SMS composer is off: add "plugins": {"contacts": {"sms": true}} to pam-native.json"#
+
     public override init() {
         super.init()
     }
@@ -13,7 +22,7 @@ public final class SmsModule: NSObject, NativeModule, MFMessageComposeViewContro
         case "isAvailable":
             do {
                 completion(.success, try WireMap.encode([
-                    "available": .flag(MFMessageComposeViewController.canSendText()),
+                    "available": .flag(Self.canSendText()),
                 ]))
             } catch {
                 completion(.failure, Data(error.localizedDescription.utf8))
@@ -23,6 +32,11 @@ public final class SmsModule: NSObject, NativeModule, MFMessageComposeViewContro
         default:
             completion(.failure, Data("Unknown SMS method \(method)".utf8))
         }
+    }
+
+    #if PAM_OPTION_SMS
+    private static func canSendText() -> Bool {
+        MFMessageComposeViewController.canSendText()
     }
 
     private func compose(payload: Data, completion: @escaping ModuleCompletion) {
@@ -63,19 +77,31 @@ public final class SmsModule: NSObject, NativeModule, MFMessageComposeViewContro
         }
     }
 
-    public func messageComposeViewController(
-        _ controller: MFMessageComposeViewController,
-        didFinishWith result: MessageComposeResult
-    ) {
-        controller.dismiss(animated: true)
-    }
-
     private static func presenter() -> UIViewController? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         var controller = scenes.flatMap(\.windows).first(where: \.isKeyWindow)?.rootViewController
             ?? scenes.flatMap(\.windows).first(where: { !$0.isHidden })?.rootViewController
         while let presented = controller?.presentedViewController { controller = presented }
         return controller
+    }
+    #else
+    private static func canSendText() -> Bool {
+        false
+    }
+
+    private func compose(payload: Data, completion: @escaping ModuleCompletion) {
+        completion(.failure, Data(Self.optionOff.utf8))
+    }
+    #endif
+}
+
+#if PAM_OPTION_SMS
+extension SmsModule: MFMessageComposeViewControllerDelegate {
+    public func messageComposeViewController(
+        _ controller: MFMessageComposeViewController,
+        didFinishWith result: MessageComposeResult
+    ) {
+        controller.dismiss(animated: true)
     }
 }
 
@@ -94,3 +120,4 @@ private enum SmsError: LocalizedError {
         }
     }
 }
+#endif

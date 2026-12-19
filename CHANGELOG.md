@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 - Unreleased
+## 0.2.0 - 2026-12-19
 
 ### Added
 
@@ -17,6 +17,13 @@
 
 ### Changed
 
+- The SMS composer is the `sms` option, off by default (push-in/pam-team#737). App Review rejected a PAM app under
+  guideline 2.5.19 (hidden features: messaging) for code it did not offer, and this plugin compiled the MessageUI
+  composer and linked MessageUI into every app that only used contacts. Without the option, iOS compiles no
+  MessageUI code (`#if PAM_OPTION_SMS`) and links no MessageUI; Android merges neither the `SENDTO smsto:` query
+  nor the option's `<meta-data>`. `Sms::isAvailable()` then answers `false` and `Sms::compose()` fails with a
+  message naming the `pam-native.json` line.
+- Requires PAM Native 1.58.0 or later, which compiles plugin options into the plugin's Swift target.
 - Android: the plugin no longer declares `READ_CONTACTS`. Google Play lets apps that target Android 17 or later
   request it only when the Android contact picker is not sufficient (from 2027-01-27), and the Play Console
   already asks every app that requests it for a declaration; the plugin declared it for every app that
@@ -28,10 +35,23 @@
 
 ### Upgrading
 
-1. The plugin no longer declares `READ_CONTACTS` on Android.
-2. An app that reads the whole address book with `Contacts::all()` adds `android.permission.READ_CONTACTS` to
-   `android.permissions` in its `pam-native.json`; on Google Play that needs the declaration.
-3. Every other app can switch to `Contacts::pick()`, which needs no permission. iOS is unchanged.
+1. The plugin no longer declares `READ_CONTACTS` on Android. An app that reads the whole address book with
+   `Contacts::all()` adds `android.permission.READ_CONTACTS` to `android.permissions` in its `pam-native.json`;
+   on Google Play that needs the declaration. Every other app can switch to `Contacts::pick()`, which needs no
+   permission.
+2. The SMS composer is off by default. An app that calls `Sms::compose()` adds the option to its `pam-native.json`:
+
+   ```json
+   {
+       "plugins": {
+           "contacts": {
+               "sms": true
+           }
+       }
+   }
+   ```
+
+   Every other app needs no change and stops shipping the SMS composer.
 
 ## 0.1.2 - 2026-11-19
 

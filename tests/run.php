@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Pam\Native\Contacts\Contact;
+use Pam\Native\Contacts\ContactField;
 use Pam\Native\Contacts\Contacts;
 use Pam\Native\Contacts\Sms;
 use Pam\Native\Internal\Runtime;
@@ -134,5 +135,73 @@ Runtime::dispatchModuleResult($lastCall()['requestId'], ModuleResultStatus::Fail
 $assert($contactFailure === 'No contacts app can create a contact', 'Contact form failures must reach $failure without throwing.');
 
 
+$picked = null;
+Contacts::pick(
+    [ContactField::PhoneNumbers, ContactField::Name, ContactField::PhoneNumbers],
+    static function (array $items) use (&$picked): void { $picked = $items; },
+);
+$assert(
+    $lastCall()['module'] === 'contacts'
+        && $lastCall()['method'] === 'pick'
+        && Wire::decodeMap($lastCall()['payload']) == ['fields' => 'phoneNumbers,name', 'multiple' => false],
+    'Contacts::pick must send the requested fields once each, in order, and single selection by default.',
+);
+Runtime::dispatchModuleResult(
+    $lastCall()['requestId'],
+    ModuleResultStatus::Success->value,
+    Wire::map(['items' => json_encode([[
+        'id' => '7',
+        'displayName' => 'Grace Hopper',
+        'givenName' => 'Grace',
+        'familyName' => 'Hopper',
+        'phoneNumbers' => ['+5511988887777'],
+        'emailAddresses' => [],
+    ]], JSON_THROW_ON_ERROR)]),
+);
+$assert(
+    is_array($picked)
+        && count($picked) === 1
+        && $picked[0] instanceof Contact
+        && $picked[0]->displayName === 'Grace Hopper'
+        && $picked[0]->phoneNumbers === ['+5511988887777']
+        && $picked[0]->emailAddresses === [],
+    'Contacts::pick must decode the chosen contacts into typed values.',
+);
+
+Contacts::pick([ContactField::EmailAddresses], static function (array $items) use (&$picked): void { $picked = $items; }, multiple: true);
+$assert(
+    Wire::decodeMap($lastCall()['payload']) == ['fields' => 'emailAddresses', 'multiple' => true],
+    'Contacts::pick must forward multiple selection.',
+);
+Runtime::dispatchModuleResult($lastCall()['requestId'], ModuleResultStatus::Success->value, Wire::map(['items' => '[]']));
+$assert($picked === [], 'A cancelled picker must answer an empty list.');
+
+$pickFailure = null;
+Contacts::pick(
+    [ContactField::Name],
+    static fn (array $_) => null,
+    failure: static function (string $error) use (&$pickFailure): void { $pickFailure = $error; },
+);
+Runtime::dispatchModuleResult($lastCall()['requestId'], ModuleResultStatus::Failure->value, 'A contact picker is already open');
+$assert($pickFailure === 'A contact picker is already open', 'Picker failures must reach $failure without throwing.');
+
+Contacts::pick([ContactField::Name], static fn (array $_) => null);
+TestDiagnostics::$messages = [];
+Runtime::dispatchModuleResult($lastCall()['requestId'], ModuleResultStatus::Failure->value, 'No contact picker is available');
+$assert(
+    count(TestDiagnostics::$messages) === 1 && str_contains(TestDiagnostics::$messages[0], 'No contact picker is available'),
+    'Without $failure, picker failures must throw (reported by the runtime).',
+);
+
+foreach ([[], ['name'], [ContactField::Name, 'phoneNumbers']] as $invalid) {
+    $before = TestDiagnostics::$moduleCall;
+    $rejected = false;
+    try {
+        Contacts::pick($invalid, static fn (array $_) => null);
+    } catch (InvalidArgumentException) {
+        $rejected = true;
+    }
+    $assert($rejected && TestDiagnostics::$moduleCall === $before, 'Contacts::pick must reject invalid fields before calling native code.');
+}
 
 echo "pam-native-contacts: {$tests} assertions passed\n";

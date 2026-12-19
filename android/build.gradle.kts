@@ -42,8 +42,13 @@ android {
 
 dependencies {
     api(project(":plugin-api"))
+    testImplementation("junit:junit:4.13.2")
+    // android.jar only has org.json stubs; the JVM tests read the picked items as JSON.
+    testImplementation("org.json:json:20250517")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test:runner:1.7.0")
+    // Drives the system contact picker, which runs in another app.
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.4.1")
 }
 
 // Keep framework sources read-only: plugin-api outputs live in this harness.

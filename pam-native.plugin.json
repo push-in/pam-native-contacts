@@ -12,9 +12,6 @@
     "android": {
         "namespace": "dev.pam.contacts",
         "minSdk": 24,
-        "permissions": [
-            "android.permission.READ_CONTACTS"
-        ],
         "sourceDirs": [
             "android/src/main/kotlin"
         ],

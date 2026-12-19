@@ -1,6 +1,6 @@
 {
     "name": "pushinbr/pam-native-contacts",
-    "description": "Device contacts and the SMS composer for PAM Native: paged contact reads, the new contact form and prefilled SMS.",
+    "description": "Device contacts and the SMS composer for PAM Native: the system contact picker, paged contact reads, the new contact form and prefilled SMS.",
     "homepage": "https://pamphp.com/native/plugin-catalog/",
     "support": {
         "docs": "https://pamphp.com/native/plugin-catalog/"

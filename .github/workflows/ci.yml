@@ -35,3 +35,204 @@ jobs:
           else
             composer test
           fi
+
+  android:
+    # The module compiles, lints and runs its unit and instrumented tests
+    # against the pushinbr/pam-native release that `composer update` resolves,
+    # as in pam-native-webrtc and pam-native-camera.
+    name: Android compile, lint and contact picker (API ${{ matrix.api-level }})
+    # On ubuntu-24.04 the API 37.0 image restarts system_server every ~15 s:
+    # its gralloc mapper aborts SurfaceFlinger in region sampling
+    # ('!rcEnc->featureInfo()->hasReadColorBufferDma', run 49804990525,
+    # pam-team#737). The same image and emulator are reported stable on
+    # ubuntu-26.04 with software rendering.
+    runs-on: ${{ matrix.api-level == '37.0' && 'ubuntu-26.04' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # 34: ACTION_PICK of the contacts app; 37.0: the Android 17 system
+        # picker (ACTION_PICK_CONTACTS).
+        api-level: ['34', '37.0']
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          tools: composer:v2
+          coverage: none
+      - name: Resolve the PAM Native core
+        id: core
+        run: |
+          set -euo pipefail
+          composer update --no-install --no-plugins --no-scripts --no-interaction --no-progress
+          version=$(jq -r '.packages[] | select(.name == "pushinbr/pam-native") | .version' composer.lock)
+          ref=$(jq -r '.packages[] | select(.name == "pushinbr/pam-native") | .source.reference' composer.lock)
+          if [ -z "$ref" ] || [ "$ref" = null ]; then
+            echo "::error::pushinbr/pam-native is missing from the resolved lock"
+            exit 1
+          fi
+          echo "Building against pushinbr/pam-native ${version} (${ref})" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "ref=${ref}" >>"$GITHUB_OUTPUT"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          repository: push-in/pam-native
+          ref: ${{ steps.core.outputs.ref }}
+          path: .pam-native-core
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - name: Install the Android platform
+        run: sdkmanager "platforms;android-36"
+      # repo.maven.apache.org answers GitHub runners 429 for minutes at a time;
+      # Google's public mirror serves the same artifacts (same checksums).
+      - name: Route Maven Central through Google's mirror
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.gradle/init.d"
+          cat >"$HOME/.gradle/init.d/maven-central-mirror.gradle" <<'GRADLE'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          def central = { repo ->
+              repo instanceof MavenArtifactRepository &&
+                  repo.url.toString().replaceAll('/+$', '') == 'https://repo.maven.apache.org/maven2'
+          }
+          def redirect = { repositories ->
+              repositories.configureEach { repo -> if (central(repo)) repo.url = mirror }
+          }
+          beforeSettings { settings ->
+              redirect(settings.buildscript.repositories)
+              redirect(settings.pluginManagement.repositories)
+              redirect(settings.dependencyResolutionManagement.repositories)
+          }
+          allprojects {
+              redirect(buildscript.repositories)
+              redirect(repositories)
+          }
+          GRADLE
+      # Also builds the instrumentation APK, so the emulator step only installs and runs it.
+      - name: Compile, test (JVM) and lint the module
+        run: |
+          set -uo pipefail
+          # Retry only transient repository errors, never compile or lint failures.
+          for attempt in 1 2 3; do
+            .pam-native-core/android/gradlew -p android --no-daemon --console=plain \
+              -PpamNativeAndroid="$GITHUB_WORKSPACE/.pam-native-core/android" \
+              assembleDebug assembleDebugAndroidTest testDebugUnitTest lintDebug 2>&1 | tee gradle.log
+            status=${PIPESTATUS[0]}
+            [ "$status" -eq 0 ] && exit 0
+            if [ "$attempt" -eq 3 ] || ! grep -Eq 'status code (429|5[0-9][0-9]) from server|Too Many Requests|Read timed out|Connect timed out' gradle.log; then
+              exit "$status"
+            fi
+            echo "Transient repository error; retrying in $((attempt * 30)) seconds"
+            sleep $((attempt * 30))
+          done
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # ContactPickerInstrumentedTest: the real system picker in an app
+      # without READ_CONTACTS, driven with UI Automator; only the requested
+      # fields come back. A timeout carries the screen and logcat.
+      - name: Run the instrumented tests
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api-level }}
+          arch: x86_64
+          target: google_apis
+          # The API 37.0 image never finished booting with the default 2 cores
+          # and AVD RAM (3 of 3 runs hit the boot timeout, pam-team#336).
+          cores: 4
+          ram-size: 4096M
+          disk-size: 6G
+          emulator-boot-timeout: 900
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
+          # The runner runs each script line as its own shell command.
+          script: |
+            .github/scripts/wait-for-android-services.sh 120
+            .pam-native-core/android/gradlew -p android --no-daemon --console=plain -PpamNativeAndroid="$GITHUB_WORKSPACE/.pam-native-core/android" connectedDebugAndroidTest
+      - name: Keep the lint and test reports
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: android-reports-api-${{ matrix.api-level }}
+          path: android/build/reports/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  ios:
+    # The iOS picker's request and answer shaping against the real Contacts
+    # framework, and the module compiled against the resolved core.
+    name: iOS picker contracts and compile
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          path: plugin
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          tools: composer:v2
+          coverage: none
+      - name: Resolve the PAM Native core
+        id: core
+        working-directory: plugin
+        run: |
+          set -euo pipefail
+          composer update --no-install --no-plugins --no-scripts --no-interaction --no-progress
+          ref=$(jq -r '.packages[] | select(.name == "pushinbr/pam-native") | .source.reference' composer.lock)
+          if [ -z "$ref" ] || [ "$ref" = null ]; then
+            echo "::error::pushinbr/pam-native is missing from the resolved lock"
+            exit 1
+          fi
+          echo "ref=${ref}" >>"$GITHUB_OUTPUT"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          repository: push-in/pam-native
+          ref: ${{ steps.core.outputs.ref }}
+          path: sdk
+          persist-credentials: false
+      - name: Picker request and answer contracts
+        run: |
+          swiftc -swift-version 5 plugin/ios/Sources/ContactPickRequest.swift plugin/tests/ios-picker/main.swift -o "$RUNNER_TEMP/ios-picker"
+          "$RUNNER_TEMP/ios-picker"
+      - name: Prepare isolated contacts package
+        run: |
+          mkdir -p certification/Sources/PamContacts
+          cp plugin/ios/Sources/*.swift certification/Sources/PamContacts/
+          cp -R sdk/ios/Sources/PamNativeTestRuntimeShims certification/Sources/RuntimeShims
+          cat > certification/Package.swift <<'SWIFT'
+          // swift-tools-version: 5.9
+          import PackageDescription
+          let package = Package(
+              name: "PamContacts",
+              platforms: [.iOS(.v15)],
+              products: [.library(name: "PamContacts", targets: ["PamContacts"])],
+              dependencies: [.package(path: "../sdk/ios")],
+              targets: [
+                  .target(name: "PamContacts", dependencies: [
+                      .product(name: "PamNative", package: "ios"), "RuntimeShims"
+                  ], linkerSettings: [
+                      .linkedFramework("Contacts"), .linkedFramework("ContactsUI"), .linkedFramework("MessageUI")
+                  ]),
+                  .target(name: "RuntimeShims", publicHeadersPath: "include")
+              ],
+              swiftLanguageVersions: [.v5]
+          )
+          SWIFT
+      - name: Compile the module against the resolved core
+        working-directory: certification
+        run: >-
+          xcodebuild -scheme PamContacts -configuration Release
+          -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath "$RUNNER_TEMP/ContactsBuild"
+          CODE_SIGNING_ALLOWED=NO build

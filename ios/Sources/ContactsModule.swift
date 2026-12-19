@@ -13,10 +13,16 @@ public final class ContactsModule: NativeModule, ClosableNativeModule, @unchecke
     private var closed = false
     /// The open "new contact" form (main thread only); failed on close.
     private var newContactForm: PamNewContactForm?
+    /// The open contact picker (main thread only); failed on close.
+    private var contactPicker: PamContactPicker?
 
     public func invoke(method: String, payload: Data, completion: @escaping ModuleCompletion) {
         if method == "openNewContactForm" {
             DispatchQueue.main.async { self.openNewContactForm(completion) }
+            return
+        }
+        if method == "pick" {
+            DispatchQueue.main.async { self.pick(payload, completion) }
             return
         }
         guard method == "list" else {
@@ -123,6 +129,45 @@ public final class ContactsModule: NativeModule, ClosableNativeModule, @unchecke
         presenter.present(form.navigation, animated: true)
     }
 
+    /// Presents `CNContactPickerViewController`, which runs out of process and
+    /// needs no contacts permission. Only contacts with a requested field can
+    /// be chosen; only the requested fields come back. Cancel answers [].
+    private func pick(_ payload: Data, _ completion: @escaping ModuleCompletion) {
+        let request: PamPickRequest
+        do {
+            let values = try WireMap.decode(payload)
+            guard case let .text(fields)? = values["fields"] else {
+                throw ContactsModuleError("The contact picker needs at least one field")
+            }
+            var multiple = false
+            if case let .flag(value)? = values["multiple"] { multiple = value }
+            request = try PamPickRequest(fields: fields, multiple: multiple)
+        } catch {
+            completion(.failure, Data(error.localizedDescription.utf8))
+            return
+        }
+        lock.lock()
+        let isClosed = closed
+        lock.unlock()
+        if isClosed {
+            completion(.failure, Data("Contacts module is closed".utf8))
+            return
+        }
+        guard contactPicker == nil else {
+            completion(.failure, Data("A contact picker is already open".utf8))
+            return
+        }
+        guard let presenter = Self.presenter() else {
+            completion(.failure, Data("No view controller is available for the contact picker".utf8))
+            return
+        }
+        let picker = PamContactPicker(request: request, completion: completion) { [weak self] in
+            self?.contactPicker = nil
+        }
+        contactPicker = picker
+        presenter.present(picker.controller, animated: true)
+    }
+
     private static func presenter() -> UIViewController? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         var controller = scenes.flatMap(\.windows).first(where: \.isKeyWindow)?.rootViewController
@@ -140,6 +185,8 @@ public final class ContactsModule: NativeModule, ClosableNativeModule, @unchecke
         DispatchQueue.main.async {
             self.newContactForm?.interrupt()
             self.newContactForm = nil
+            self.contactPicker?.interrupt()
+            self.contactPicker = nil
         }
     }
 
@@ -194,5 +241,78 @@ private final class PamNewContactForm: NSObject, CNContactViewControllerDelegate
         self.completion = nil
         completion(status, payload)
         finished()
+    }
+}
+
+/// Owns one contact picker and answers exactly once. Implementing the plural
+/// `didSelect contacts:` turns on multiple selection, so single selection uses
+/// a delegate without it.
+private final class PamContactPicker: NSObject {
+    let controller = CNContactPickerViewController()
+    private let request: PamPickRequest
+    private var completion: ModuleCompletion?
+    private let finished: () -> Void
+    private var delegate: CNContactPickerDelegate?
+
+    init(request: PamPickRequest, completion: @escaping ModuleCompletion, finished: @escaping () -> Void) {
+        self.request = request
+        self.completion = completion
+        self.finished = finished
+        super.init()
+        controller.predicateForEnablingContact = request.enablingPredicateFormat.map { NSPredicate(format: $0) }
+        controller.displayedPropertyKeys = request.displayedKeys
+        let delegate: CNContactPickerDelegate = request.multiple
+            ? PamMultipleContactPickerDelegate(owner: self)
+            : PamSingleContactPickerDelegate(owner: self)
+        self.delegate = delegate
+        controller.delegate = delegate
+    }
+
+    func picked(_ contacts: [CNContact]) {
+        do {
+            let json = try JSONSerialization.data(withJSONObject: contacts.map(request.item))
+            answer(.success, try WireMap.encode(["items": .text(String(decoding: json, as: UTF8.self))]))
+        } catch {
+            answer(.failure, Data("Cannot encode the picked contacts".utf8))
+        }
+    }
+
+    func interrupt() {
+        controller.dismiss(animated: false)
+        answer(.failure, Data("The contact picker was interrupted".utf8))
+    }
+
+    private func answer(_ status: ModuleResultStatus, _ payload: Data) {
+        guard let completion else { return }
+        self.completion = nil
+        completion(status, payload)
+        delegate = nil
+        finished()
+    }
+}
+
+private final class PamSingleContactPickerDelegate: NSObject, CNContactPickerDelegate {
+    private weak var owner: PamContactPicker?
+    init(owner: PamContactPicker) { self.owner = owner }
+
+    func contactPicker(_ picker: CNContactPickerViewController, didSelect contact: CNContact) {
+        owner?.picked([contact])
+    }
+
+    func contactPickerDidCancel(_ picker: CNContactPickerViewController) {
+        owner?.picked([])
+    }
+}
+
+private final class PamMultipleContactPickerDelegate: NSObject, CNContactPickerDelegate {
+    private weak var owner: PamContactPicker?
+    init(owner: PamContactPicker) { self.owner = owner }
+
+    func contactPicker(_ picker: CNContactPickerViewController, didSelect contacts: [CNContact]) {
+        owner?.picked(contacts)
+    }
+
+    func contactPickerDidCancel(_ picker: CNContactPickerViewController) {
+        owner?.picked([])
     }
 }

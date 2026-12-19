@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- No contacts permission: the picker tests prove Contacts::pick() works without READ_CONTACTS
+         and that Contacts::all() names the missing declaration. Test contacts are written with the
+         shell's identity (UiAutomation.adoptShellPermissionIdentity). -->
+    <application>
+        <activity
+            android:name="dev.pam.contacts.ContactsTestActivity"
+            android:exported="false" />
+    </application>
+</manifest>

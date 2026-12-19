@@ -4,14 +4,25 @@ import dev.pam.nativeapp.modules.ModuleCompletion
 import dev.pam.nativeapp.modules.ModuleResultStatus
 import dev.pam.nativeapp.modules.NativeModule
 
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import dev.pam.nativeapp.protocol.WireMap
 import dev.pam.nativeapp.protocol.WireValue
 
-class SmsModule(private val activity: android.content.Context) : NativeModule {
+/**
+ * The SMS composer, only for apps with `"plugins": {"contacts": {"sms": true}}` in pam-native.json.
+ * That option merges the `smsto:` query and the [OPTION] meta-data; without it the module answers
+ * unavailable and refuses to compose, as on iOS, where the composer is not even compiled.
+ */
+class SmsModule(
+    private val activity: Context,
+    private val enabled: () -> Boolean = { optionEnabled(activity) },
+) : NativeModule {
     private val main = Handler(Looper.getMainLooper())
 
     override fun invoke(method: String, payload: ByteArray, completion: ModuleCompletion) {
@@ -32,7 +43,7 @@ class SmsModule(private val activity: android.content.Context) : NativeModule {
     }
 
     private fun availability(completion: ModuleCompletion) {
-        val available = smsIntent(listOf("0"), "").resolveActivity(activity.packageManager) != null
+        val available = enabled() && smsIntent(listOf("0"), "").resolveActivity(activity.packageManager) != null
         completion.complete(
             ModuleResultStatus.SUCCESS,
             WireMap.encode(mapOf("available" to WireValue.Flag(available))),
@@ -40,6 +51,7 @@ class SmsModule(private val activity: android.content.Context) : NativeModule {
     }
 
     private fun compose(payload: ByteArray, completion: ModuleCompletion) {
+        require(enabled()) { OPTION_OFF }
         val values = WireMap.decode(payload)
         val recipients = values.text("recipients").lineSequence()
             .map(String::trim)
@@ -61,6 +73,25 @@ class SmsModule(private val activity: android.content.Context) : NativeModule {
     }
 
     companion object {
+        /** `<meta-data>` the `sms` option merges into `<application>`. */
+        const val OPTION = "dev.pam.contacts.sms"
+        const val OPTION_OFF =
+            "The SMS composer is off: add \"plugins\": {\"contacts\": {\"sms\": true}} to pam-native.json"
+
+        internal fun optionEnabled(context: Context): Boolean = runCatching {
+            val packageManager = context.packageManager
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.getApplicationInfo(
+                    context.packageName,
+                    PackageManager.ApplicationInfoFlags.of(PackageManager.GET_META_DATA.toLong()),
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
+            }
+            info.metaData?.getBoolean(OPTION, false) == true
+        }.getOrDefault(false)
+
         internal fun smsIntent(recipients: List<String>, body: String): Intent =
             Intent(Intent.ACTION_SENDTO).apply {
                 data = Uri.fromParts("smsto", recipients.joinToString(";"), null)

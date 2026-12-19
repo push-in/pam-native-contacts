@@ -1,15 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Merged into the host app. Sms.isAvailable()/compose() resolve the smsto: composer, which
-     Android 11+ package visibility hides unless the app queries it; PAM Native 1.54 no longer
-     declares it in the host manifest. Contacts.pick() on Android 17+ checks that a system app opens
-     ACTION_PICK_CONTACTS before it starts it (pam-team#737), which needs the second query. The contact
-     form (ACTION_INSERT) and the legacy ACTION_PICK are only started, never resolved, so they need none. -->
+<!-- Merged into every host app. Contacts.pick() on Android 17+ checks that a system app opens
+     ACTION_PICK_CONTACTS before it starts it (pam-team#737), which Android 11+ package visibility
+     hides unless the app queries it. The contact form (ACTION_INSERT) and the legacy ACTION_PICK are
+     only started, never resolved, so they need no query. The SMS composer's query lives in
+     the sms option (android/src/sms/AndroidManifest.xml). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <queries>
-        <intent>
-            <action android:name="android.intent.action.SENDTO" />
-            <data android:scheme="smsto" />
-        </intent>
         <intent>
             <action android:name="android.provider.action.PICK_CONTACTS" />
         </intent>

@@ -3,7 +3,7 @@
     "version": 1,
     "protocol": 1,
     "pamNative": {
-        "minimum": "1.53.1",
+        "minimum": "1.58.0",
         "maximumExclusive": "2.0.0"
     },
     "php": {
@@ -24,11 +24,21 @@
         ],
         "frameworks": [
             "Contacts",
-            "ContactsUI",
-            "MessageUI"
+            "ContactsUI"
         ],
         "usageDescriptions": {
             "NSContactsUsageDescription": "Find people you know."
+        }
+    },
+    "options": {
+        "configKey": "contacts",
+        "flags": {
+            "sms": {
+                "description": "The SMS composer (Sms::compose), for apps that offer messaging.",
+                "android": {
+                    "manifest": "android/src/sms/AndroidManifest.xml"
+                }
+            }
         }
     },
     "idl": "pam-native.idl.json",

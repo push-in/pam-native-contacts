@@ -1,6 +1,7 @@
 package dev.pam.contacts
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.Email
 import android.provider.ContactsContract.CommonDataKinds.Phone
@@ -23,14 +24,15 @@ internal enum class PickField(val wire: String, val mimeType: String) {
  */
 internal class PickRequest(val fields: Set<PickField>, val multiple: Boolean) {
     /**
-     * The `ACTION_PICK` type below Android 17: the legacy picker returns one
-     * row, so it can carry phone numbers or email addresses, not both.
+     * The `ACTION_PICK` type below Android 17 or without its system picker:
+     * the legacy picker returns one row, so it can carry phone numbers or
+     * email addresses, not both.
      */
     val legacyType: String
         get() = when {
             PickField.PHONE_NUMBERS in fields && PickField.EMAIL_ADDRESSES in fields ->
                 throw IllegalArgumentException(
-                    "Below Android 17 the contact picker returns one value: " +
+                    "Without the Android 17 system picker the contact picker returns one value: " +
                         "request phoneNumbers or emailAddresses, not both",
                 )
             PickField.PHONE_NUMBERS in fields -> Phone.CONTENT_TYPE
@@ -38,8 +40,19 @@ internal class PickRequest(val fields: Set<PickField>, val multiple: Boolean) {
             else -> Contacts.CONTENT_TYPE
         }
 
-    /** Android 17+ system contact picker (`ContactsPickerSessionContract`). */
-    fun systemIntent(): Intent = Intent(ACTION_PICK_CONTACTS).apply {
+    /**
+     * Android 17+ system contact picker (`ContactsPickerSessionContract`),
+     * addressed to [handler] when one system app answers the action.
+     *
+     * The system picker serves a caller only when it targets SDK 37 or sets
+     * [EXTRA_USE_SYSTEM_CONTACTS_PICKER]. Otherwise it hands the intent on,
+     * through a chooser that leaves itself out, and nothing else answers
+     * ACTION_PICK_CONTACTS ("No apps can perform this action"). PAM Native
+     * apps target SDK 36, so the extra is always set.
+     */
+    fun systemIntent(handler: String?): Intent = Intent(ACTION_PICK_CONTACTS).apply {
+        handler?.let(::setPackage)
+        putExtra(EXTRA_USE_SYSTEM_CONTACTS_PICKER, true)
         putStringArrayListExtra(EXTRA_REQUESTED_DATA_FIELDS, ArrayList(fields.map(PickField::mimeType)))
         if (multiple) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
     }
@@ -52,6 +65,8 @@ internal class PickRequest(val fields: Set<PickField>, val multiple: Boolean) {
         const val SYSTEM_PICKER_SDK = 37
         const val ACTION_PICK_CONTACTS = "android.provider.action.PICK_CONTACTS"
         const val EXTRA_REQUESTED_DATA_FIELDS = "android.provider.extra.PICK_CONTACTS_REQUESTED_DATA_FIELDS"
+        // Intent.EXTRA_USE_SYSTEM_CONTACTS_PICKER (API 37).
+        const val EXTRA_USE_SYSTEM_CONTACTS_PICKER = "android.intent.extra.USE_SYSTEM_CONTACTS_PICKER"
 
         /** `ContactsPickerSessionContract.AUTHORITY` (API 37). */
         const val SESSION_AUTHORITY = "com.android.contacts.picker.sessions"
@@ -66,6 +81,24 @@ internal class PickRequest(val fields: Set<PickField>, val multiple: Boolean) {
             return PickRequest(parsed.toCollection(LinkedHashSet()), multiple)
         }
     }
+}
+
+/**
+ * The system apps that answer ACTION_PICK_CONTACTS, one package each. A build
+ * may declare the action without a picker that opens it: the API 37.0
+ * emulator image then shows the chooser's "No apps can perform this action"
+ * instead of throwing ActivityNotFoundException (pam-team#737), so the module
+ * checks here and opens ACTION_PICK when the list is empty. Third-party apps
+ * do not count: the platform ignores them for this action. Seeing the system
+ * app needs the `<queries>` entry of the plugin manifest.
+ */
+internal fun systemPickerHandlers(packageManager: PackageManager): List<String> {
+    val intent = Intent(PickRequest.ACTION_PICK_CONTACTS)
+    val flags = PackageManager.MATCH_DEFAULT_ONLY or PackageManager.MATCH_SYSTEM_ONLY
+    @Suppress("DEPRECATION") // the ResolveInfoFlags overload needs API 33; minSdk is 24
+    return packageManager.queryIntentActivities(intent, flags)
+        .mapNotNull { it.activityInfo?.packageName }
+        .distinct()
 }
 
 /**

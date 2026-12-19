@@ -41,7 +41,12 @@ jobs:
     # against the pushinbr/pam-native release that `composer update` resolves,
     # as in pam-native-webrtc and pam-native-camera.
     name: Android compile, lint and contact picker (API ${{ matrix.api-level }})
-    runs-on: ubuntu-24.04
+    # On ubuntu-24.04 the API 37.0 image restarts system_server every ~15 s:
+    # its gralloc mapper aborts SurfaceFlinger in region sampling
+    # ('!rcEnc->featureInfo()->hasReadColorBufferDma', run 49804990525,
+    # pam-team#737). The same image and emulator are reported stable on
+    # ubuntu-26.04 with software rendering.
+    runs-on: ${{ matrix.api-level == '37.0' && 'ubuntu-26.04' || 'ubuntu-24.04' }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -141,9 +146,18 @@ jobs:
           api-level: ${{ matrix.api-level }}
           arch: x86_64
           target: google_apis
+          # The API 37.0 image never finished booting with the default 2 cores
+          # and AVD RAM (3 of 3 runs hit the boot timeout, pam-team#336).
+          cores: 4
+          ram-size: 4096M
+          disk-size: 6G
+          emulator-boot-timeout: 900
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
-          script: .pam-native-core/android/gradlew -p android --no-daemon --console=plain -PpamNativeAndroid="$GITHUB_WORKSPACE/.pam-native-core/android" connectedDebugAndroidTest
+          # The runner runs each script line as its own shell command.
+          script: |
+            .github/scripts/wait-for-android-services.sh 120
+            .pam-native-core/android/gradlew -p android --no-daemon --console=plain -PpamNativeAndroid="$GITHUB_WORKSPACE/.pam-native-core/android" connectedDebugAndroidTest
       - name: Keep the lint and test reports
         if: always()
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0

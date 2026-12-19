@@ -82,7 +82,7 @@ App Review rejects apps that ship messaging they do not offer (guideline 2.5.19,
 | `PhoneNumbers` + `EmailAddresses` together | yes | fails: request one of them | yes |
 | Values per field | the values the picker returns for the chosen contacts | the one row the user tapped | every value of the contact |
 
-Only contacts with at least one requested field can be chosen (`Name` alone allows every contact). Failures (no activity or presenter, no picker app, a picker already open) go to the `$failure` closure; without it they throw.
+The Android 17 system picker serves apps that target SDK 36, the PAM Native default, because the module sets `EXTRA_USE_SYSTEM_CONTACTS_PICKER`; an Android 17+ build without a system app for `ACTION_PICK_CONTACTS` gets the `ACTION_PICK` column. Only contacts with at least one requested field can be chosen (`Name` alone allows every contact). Failures (no activity or presenter, no picker app, a picker already open) go to the `$failure` closure; without it they throw.
 
 <a id="platform-support"></a>
 ## <picture><img src=".github/assets/icons/grid.svg" width="22" height="22" alt=""></picture> Platform support
@@ -98,7 +98,7 @@ Only contacts with at least one requested field can be chosen (`Name` alone allo
 
 | Platform | Declared by the plugin |
 | --- | --- |
-| Android | No permission; with the `sms` option, package visibility (`<queries>`) for `SENDTO smsto:` |
+| Android | No permission; package visibility (`<queries>`) for `ACTION_PICK_CONTACTS`, and with the `sms` option for `SENDTO smsto:` |
 | iOS | `NSContactsUsageDescription` ("Find people you know."), used only by `Contacts::all()` |
 
 `Contacts::pick()` and the new-contact form need no contacts permission (Android `ACTION_PICK_CONTACTS`/`ACTION_PICK` and `ACTION_INSERT`; iOS `CNContactPickerViewController` and `CNContactViewController`).
@@ -115,7 +115,7 @@ Only contacts with at least one requested field can be chosen (`Name` alone allo
 
 Without the declaration, `Contacts::all()` fails with a message that names it. Google Play limits `READ_CONTACTS`: apps that target Android 17 (API 37) or later may request it only when the Android contact picker is not sufficient, and the Play Console already asks every app that requests it for a declaration. Keep to `Contacts::pick()` unless the app needs the whole address book (a contact manager, a backup or sync app).
 
-With the `sms` option, the plugin makes the SMS composer visible on Android 11+, so `Sms` works without the app declaring `smsto` in `android.queries` (PAM Native 1.54 removed it from the host manifest).
+The plugin makes the Android 17 system picker visible to `Contacts::pick()`, and with the `sms` option the SMS composer on Android 11+, so `Sms` works without the app declaring `smsto` in `android.queries` (PAM Native 1.54 removed it from the host manifest).
 
 <a id="migrating"></a>
 ## <picture><img src=".github/assets/icons/layers.svg" width="22" height="22" alt=""></picture> Migrating from the core

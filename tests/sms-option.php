@@ -68,7 +68,17 @@ foreach (['import MessageUI', 'MFMessageComposeViewController()', 'MFMessageComp
 $assert(!in_array('MessageUI', $descriptor['ios']['frameworks'], true), 'MessageUI is not linked into every app (the option imports it, which links it)');
 
 // Android: the option fragment carries the smsto: query and the switch the module reads.
-$assert(!isset($descriptor['android']['manifest']), 'the plugin merges no manifest into every app');
+$assert(($descriptor['android']['manifest'] ?? null) === 'android/src/main/AndroidManifest.xml', 'the plugin manifest is the main one');
+$main = new DOMDocument();
+$assert($main->load($root.'/'.$descriptor['android']['manifest'], LIBXML_NONET) === true, 'the plugin manifest is XML');
+$mainXpath = new DOMXPath($main);
+$mainXpath->registerNamespace('a', 'http://schemas.android.com/apk/res/android');
+$assert(
+    $mainXpath->query('/manifest/queries/intent')->length === 1
+        && $mainXpath->query('/manifest/queries/intent[action/@a:name="android.provider.action.PICK_CONTACTS"][not(data)]')->length === 1
+        && $mainXpath->query('/manifest/*[not(self::queries)]')->length === 0,
+    'every app gets only the system contact picker query',
+);
 $fragment = new DOMDocument();
 $assert($fragment->load($root.'/'.$option['android']['manifest'], LIBXML_NONET) === true, 'the option manifest is XML');
 $xpath = new DOMXPath($fragment);

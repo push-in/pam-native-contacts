@@ -12,7 +12,9 @@ import android.provider.ContactsContract.CommonDataKinds.StructuredName
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import dev.pam.nativeapp.modules.ModuleResultStatus
 import dev.pam.nativeapp.protocol.WireMap
@@ -223,10 +225,30 @@ class ContactPickerInstrumentedTest {
      * confirmation (multiple selection), which [Pending.items] presses.
      */
     private fun tap(name: String) {
-        val row = device.wait(Until.findObject(By.textContains(name)), PICKER_TIMEOUT_MS)
+        val row = device.wait(Until.findObject(By.textContains(name)), PICKER_TIMEOUT_MS / 4) ?: scrollTo(name)
             ?: throw AssertionError("the picker did not show $name\n${diagnostics()}")
         row.click()
         device.waitForIdle()
+    }
+
+    /**
+     * Scrolls the picker down to a contact. The Android 17 system picker (image CE2A.260420.051.A3) is a
+     * BottomSheetScaffold peeking at 3/4 of the screen height: under its privacy banner, search bar and
+     * section header only the first two rows fit on the CI emulator, so a third contact is off screen.
+     */
+    private fun scrollTo(name: String): UiObject2? {
+        val selector = By.textContains(name)
+        val deadline = System.currentTimeMillis() + PICKER_TIMEOUT_MS
+        while (System.currentTimeMillis() < deadline) {
+            device.findObject(selector)?.let { return it }
+            val list = device.findObjects(By.scrollable(true).pkg(OTHER_APP)).maxByOrNull { it.visibleBounds.height() }
+            list?.scrollUntil(Direction.DOWN, Until.findObject(selector))?.let { return it }
+            // No scrollable node, or not the list: drag the content up like a finger, which also expands a sheet.
+            val x = device.displayWidth / 2
+            device.swipe(x, device.displayHeight * 3 / 4, x, device.displayHeight / 4, SWIPE_STEPS)
+            device.waitForIdle()
+        }
+        return device.findObject(selector)
     }
 
     private inner class Pending {
@@ -334,8 +356,8 @@ class ContactPickerInstrumentedTest {
             fun attr(name: String) = Regex(""" $name="([^"]*)"""").find(node)?.groupValues?.get(1).orEmpty()
             val label = listOf(attr("text"), attr("content-desc")).filter(String::isNotEmpty).joinToString(" | ")
             if (label.isEmpty()) return@mapNotNull null
-            val state = listOf("clickable", "enabled", "checked", "selected").filter { attr(it) == "true" }
-            "${attr("package")}: $label $state"
+            val state = listOf("clickable", "scrollable", "enabled", "checked", "selected").filter { attr(it) == "true" }
+            "${attr("package")}: $label $state ${attr("bounds")}"
         }.distinct().take(40).joinToString("\n")
         val logcat = runCatching {
             instrumentation.uiAutomation.executeShellCommand("logcat -d -t 60 *:W").use { descriptor ->
@@ -375,6 +397,7 @@ class ContactPickerInstrumentedTest {
     private companion object {
         const val PICKER_TIMEOUT_MS = 20_000L
         const val CONFIRM_POLL_MS = 1_500L
+        const val SWIPE_STEPS = 20
         const val ACTION_PICK_CONTACTS = PickRequest.ACTION_PICK_CONTACTS
         /** The picker's confirm button (multiple selection), never "Add contact" and the like. */
         val CONFIRM: Pattern = Pattern.compile("(?i)(done|select|ok|confirm|continue|allow|add)( \\(\\d+\\))?")

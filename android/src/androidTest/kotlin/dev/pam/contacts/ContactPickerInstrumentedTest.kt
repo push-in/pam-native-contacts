@@ -70,7 +70,9 @@ class ContactPickerInstrumentedTest {
         listOf(ada, grace, linus).forEach(::insert)
         activity = instrumentation.startActivitySync(
             Intent(instrumentation.targetContext, ContactsTestActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                // The picker runs in the test activity's task: CLEAR_TASK drops one a failed test left on top,
+                // which would otherwise come back to the front and keep this activity from resuming.
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
         ) as ContactsTestActivity
         module = ContactsModule(activity)
     }
@@ -252,12 +254,23 @@ class ContactPickerInstrumentedTest {
                 if (System.currentTimeMillis() > deadline) {
                     throw AssertionError("timed out: the picker did not answer\n${diagnostics()}")
                 }
-                device.findObject(By.clickable(true).text(CONFIRM).pkg(OTHER_APP))?.click()
+                confirmButton()?.click()
             }
             assertEquals("picker failed: $text", ModuleResultStatus.SUCCESS, status)
             return JSONArray((WireMap.decode(payload)["items"] as WireValue.Text).value)
         }
     }
+
+    /**
+     * The picker's confirm button. In the Android 17 system picker (Compose, image CE2A.260420.051.A3)
+     * "Done" is a material3 Button whose clickable node carries the label as its content description,
+     * while the visible "Done" text is a child that is not clickable, so a clickable node with that text
+     * never exists there. Older pickers put the text on the clickable node itself.
+     */
+    private fun confirmButton() =
+        device.findObject(By.clickable(true).enabled(true).pkg(OTHER_APP).text(CONFIRM))
+            ?: device.findObject(By.clickable(true).enabled(true).pkg(OTHER_APP).desc(CONFIRM))
+            ?: device.findObject(By.clickable(true).enabled(true).pkg(OTHER_APP).hasDescendant(By.text(CONFIRM)))
 
     private fun insert(contact: TestContact) {
         val ops = arrayListOf(
@@ -316,8 +329,14 @@ class ContactPickerInstrumentedTest {
     /** What was on screen and the last warnings, so a CI failure explains itself. */
     private fun diagnostics(): String {
         val hierarchy = ByteArrayOutputStream().also { runCatching { device.dumpWindowHierarchy(it) } }.toString()
-        val texts = Regex("""text="([^"]+)"[^>]*package="([^"]+)"""").findAll(hierarchy)
-            .map { "${it.groupValues[2]}: ${it.groupValues[1]}" }.distinct().take(40).joinToString("\n")
+        // Text, description and state of each labelled node, so a button that was never pressed shows why.
+        val texts = Regex("""<node [^>]*>""").findAll(hierarchy).map { it.value }.mapNotNull { node ->
+            fun attr(name: String) = Regex(""" $name="([^"]*)"""").find(node)?.groupValues?.get(1).orEmpty()
+            val label = listOf(attr("text"), attr("content-desc")).filter(String::isNotEmpty).joinToString(" | ")
+            if (label.isEmpty()) return@mapNotNull null
+            val state = listOf("clickable", "enabled", "checked", "selected").filter { attr(it) == "true" }
+            "${attr("package")}: $label $state"
+        }.distinct().take(40).joinToString("\n")
         val logcat = runCatching {
             instrumentation.uiAutomation.executeShellCommand("logcat -d -t 60 *:W").use { descriptor ->
                 android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).bufferedReader().readText()

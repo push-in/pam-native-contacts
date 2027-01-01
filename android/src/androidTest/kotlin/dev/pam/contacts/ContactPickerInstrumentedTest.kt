@@ -56,8 +56,7 @@ class ContactPickerInstrumentedTest {
 
     @Before
     fun setUp() {
-        // On the API 37.0 image the shell resolves the provider while the app gets "Unknown authority"
-        // (pam-team#737); this tells package visibility apart from a provider that is not published.
+        // On the API 37.0 image the shell resolves the provider while the app gets "Unknown authority"; this tells package visibility apart from a provider that is not published.
         @Suppress("DEPRECATION") // the flags overload needs API 33; minSdk is 24
         val provider = instrumentation.targetContext.packageManager.resolveContentProvider(ContactsContract.AUTHORITY, 0)
         if (provider == null) {
@@ -367,7 +366,7 @@ class ContactPickerInstrumentedTest {
         val handlers = if (Build.VERSION.SDK_INT >= PickRequest.SYSTEM_PICKER_SDK) {
             "system picker apps ${systemPickerHandlers(instrumentation.targetContext.packageManager)}; shell: " +
                 shell("cmd package query-activities --brief -a $ACTION_PICK_CONTACTS").trim() +
-                // pam-team#737: the API 37.0 image resolves the action to com.android.contactspicker yet shows the
+                // The API 37.0 image resolves the action to com.android.contactspicker yet shows the
                 // chooser's "No apps can perform this action"; these tell a picker that hands off to an
                 // unanswered intent apart from a launch the platform redirects, and show the feature flags.
                 "\nflags:\n" + shell("aflags list").lineSequence()

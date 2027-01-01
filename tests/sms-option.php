@@ -5,8 +5,7 @@ declare(strict_types=1);
 // App Review rejects apps that ship messaging code they do not offer (guideline
 // 2.5.19, "hidden features"): the plugin compiled the MessageUI composer and
 // linked MessageUI into every app that only read contacts, and merged the
-// SENDTO smsto: query on Android. The composer is now the "sms" option
-// (push-in/pam-team#737). This checks, on Linux, what an app gets with the
+// SENDTO smsto: query on Android. The composer is now the "sms" option. This checks, on Linux, what an app gets with the
 // option off and on.
 
 use Pam\Native\Cli\Project\PluginPlans;

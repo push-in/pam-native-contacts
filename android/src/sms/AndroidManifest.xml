@@ -2,7 +2,7 @@
 <!-- Merged only into apps with "plugins": {"contacts": {"sms": true}}. Sms.isAvailable()/compose()
      resolve the smsto: composer, which Android 11+ package visibility hides unless the app queries
      it. An app that only reads contacts declares no messaging intent (App Store guideline 2.5.19
-     reviewers and Play's SMS policy read the merged manifest; push-in/pam-team#737). -->
+     reviewers and Play's SMS policy read the merged manifest). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <queries>
         <intent>

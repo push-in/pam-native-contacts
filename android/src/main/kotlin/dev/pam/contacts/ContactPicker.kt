@@ -87,7 +87,7 @@ internal class PickRequest(val fields: Set<PickField>, val multiple: Boolean) {
  * The system apps that answer ACTION_PICK_CONTACTS, one package each. A build
  * may declare the action without a picker that opens it: the API 37.0
  * emulator image then shows the chooser's "No apps can perform this action"
- * instead of throwing ActivityNotFoundException (pam-team#737), so the module
+ * instead of throwing ActivityNotFoundException, so the module
  * checks here and opens ACTION_PICK when the list is empty. Third-party apps
  * do not count: the platform ignores them for this action. Seeing the system
  * app needs the `<queries>` entry of the plugin manifest.

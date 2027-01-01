@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # sys.boot_completed can turn 1 before the device is usable for the
-# instrumented tests on the API 37.0 image (pam-team#336, #737):
+# instrumented tests on the API 37.0 image:
 # - the package and activity services are not registered yet;
 # - user 0 is not unlocked yet: shared storage answers "/sdcard/Android:
 #   Transport endpoint is not connected" (the FUSE daemon is not up) and the

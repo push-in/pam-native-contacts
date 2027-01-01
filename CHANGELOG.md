@@ -17,7 +17,7 @@
 
 ### Changed
 
-- The SMS composer is the `sms` option, off by default (push-in/pam-team#737). App Review rejected a PAM app under
+- The SMS composer is the `sms` option, off by default. App Review rejected a PAM app under
   guideline 2.5.19 (hidden features: messaging) for code it did not offer, and this plugin compiled the MessageUI
   composer and linked MessageUI into every app that only used contacts. Without the option, iOS compiles no
   MessageUI code (`#if PAM_OPTION_SMS`) and links no MessageUI; Android merges neither the `SENDTO smsto:` query
